@@ -549,7 +549,7 @@
 
     async function loadGalleryImages() {
       try {
-        const directoryUrl = new URL("./data/", window.location.href);
+        const directoryUrl = new URL("data/", window.location.href);
         const response = await fetch(directoryUrl, { cache: "no-store" });
         if (!response.ok) throw new Error("No se pudo leer data/");
 

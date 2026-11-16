@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor de Servidores VizieR</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+    .animate-pulse-dot {
+      animation: pulse-dot 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    /* Scrollbar sutil estilo NOC */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-[#070b14] dark:text-slate-100 min-h-screen transition-colors duration-200 antialiased selection:bg-indigo-500 selection:text-white">
+
+  <!-- Notificación Toast (sin alert()) -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-2 opacity-0">
+    <div class="bg-slate-900 dark:bg-slate-800 text-white border border-slate-700 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-xs font-medium">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toastMessage">Reporte copiado al portapapeles</span>
+    </div>
+  </div>
+
+  <!-- Contenedor Principal -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    
+    <!-- Cabecera Astro-Ops / NOC -->
+    <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800/90">
+      <div>
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Monitor de Servidores VizieR</h1>
+              <span class="px-2 py-0.5 text-[11px] font-mono font-semibold uppercase tracking-wider rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                ASTRO-OPS • /viz-bin/VizieR
+              </span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+              Verificación funcional directa contra el CGI HTML <code class="font-mono text-xs bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">/viz-bin/VizieR</code> utilizado por Astrometrica para las campañas de la IASC.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controles Globales -->
+      <div class="flex flex-wrap items-center gap-2.5 self-start lg:self-center">
+        <!-- Auto-refresco -->
+        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs">
+          <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+          <label for="autoRefreshSelect" class="text-slate-500 dark:text-slate-400 font-medium">Auto:</label>
+          <select id="autoRefreshSelect" class="bg-transparent font-mono font-semibold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer">
+            <option value="0" class="dark:bg-slate-900">Off</option>
+            <option value="60" class="dark:bg-slate-900">60s</option>
+            <option value="120" class="dark:bg-slate-900">120s</option>
+          </select>
+          <span id="autoCountdown" class="hidden font-mono text-[11px] text-indigo-500 dark:text-indigo-400 pl-1 border-l border-slate-200 dark:border-slate-700">--s</span>
+        </div>
+
+        <!-- Botón Tema Claro/Oscuro -->
+        <button id="themeToggle" type="button" aria-label="Cambiar tema"
+          class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+          </svg>
+          <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+          </svg>
+        </button>
+
+        <!-- Botón Principal Verificar Todos Ahora -->
+        <button id="checkAllBtn" type="button"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-indigo-600/20 transition disabled:opacity-60 disabled:cursor-not-allowed">
+          <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          <span id="checkBtnText">Verificar Todos Ahora</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Resumen Superior (KPI Cards) -->
+    <section class="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex items-center justify-between">
+        <div>
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Operativos con Datos (OK)</div>
+          <div id="statOk" class="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">-</div>
+        </div>
+        <div class="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex items-center justify-between">
+        <div>
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Sin Datos / Índice Vacío</div>
+          <div id="statNoCatalog" class="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-1">-</div>
+        </div>
+        <div class="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+          </svg>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex items-center justify-between">
+        <div>
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Caídos / Timeout</div>
+          <div id="statDown" class="text-2xl font-bold font-mono text-rose-600 dark:text-rose-400 mt-1">-</div>
+        </div>
+        <div class="w-9 h-9 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 2.829a4.978 4.978 0 01-1.414-2.83m-1.414 5.658a9 9 0 01-2.167-9.238m7.824 2.167a1 1 0 111.414 1.414m-1.414-1.414L3 3m8.293 8.293l1.414 1.414"></path>
+          </svg>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex items-center justify-between">
+        <div>
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Latencia Promedio (OK)</div>
+          <div id="statAvgLatency" class="text-2xl font-bold font-mono text-cyan-600 dark:text-cyan-400 mt-1">-</div>
+        </div>
+        <div class="w-9 h-9 rounded-lg bg-cyan-500/10 text-cyan-500 flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- Barra de Configuración de Consulta -->
+    <section class="mt-5 bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
+        
+        <!-- Selector Rápido de Catálogo -->
+        <div class="lg:col-span-3">
+          <label for="catalogPreset" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            Catálogo Predefinido
+          </label>
+          <select id="catalogPreset"
+            class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="I/337/gaia" data-radius="2">I/337/gaia (Gaia DR1)</option>
+            <option value="I/355/gaiadr3" data-radius="2">I/355/gaiadr3 (Gaia DR3)</option>
+            <option value="I/239/hip_main" data-radius="30">I/239/hip_main (Hipparcos)</option>
+            <option value="II/246/out" data-radius="2">II/246/out (2MASS)</option>
+            <option value="custom">Personalizado...</option>
+          </select>
+        </div>
+
+        <!-- Identificador Libre (-source) -->
+        <div class="lg:col-span-2">
+          <label for="catalogInput" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            Código (-source)
+          </label>
+          <input id="catalogInput" type="text" value="I/337/gaia" placeholder="Ej: I/337/gaia"
+            class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <!-- Selector Rápido de Campo Astronómico -->
+        <div class="lg:col-span-3">
+          <label for="fieldPreset" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            Campo de Prueba
+          </label>
+          <select id="fieldPreset"
+            class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="166.4167 -58.7333" selected>NGC 3532 (Plano Galáctico)</option>
+            <option value="132.825 +11.800">M67 (Cúmulo Abierto)</option>
+            <option value="10.6847 +41.2687">M31 (Andrómeda)</option>
+            <option value="custom">Coordenadas manuales...</option>
+          </select>
+        </div>
+
+        <!-- Coordenadas (-c) -->
+        <div class="lg:col-span-2">
+          <label for="coordsInput" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            Coordenadas (-c)
+          </label>
+          <input id="coordsInput" type="text" value="166.4167 -58.7333" placeholder="166.4167 -58.7333"
+            class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <!-- Radio y Timeout -->
+        <div class="lg:col-span-2 grid grid-cols-2 gap-2">
+          <div>
+            <label for="radiusInput" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              Radio (-c.rm)
+            </label>
+            <input id="radiusInput" type="number" value="2" min="0.1" step="0.5" title="Radio en arcmin"
+              class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label for="timeoutSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              Timeout
+            </label>
+            <select id="timeoutSelect"
+              class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="10000">10s</option>
+              <option value="12000" selected>12s</option>
+              <option value="15000">15s</option>
+              <option value="20000">20s</option>
+              <option value="40000">40s</option>
+              <option value="0">Sin límite</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Preview de Query y Timestamp -->
+      <div class="mt-4 pt-3 border-t border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <div class="flex items-center gap-2 overflow-x-auto">
+          <span class="font-semibold text-slate-700 dark:text-slate-300 shrink-0">Parámetros CGI:</span>
+          <code id="queryPreview" class="font-mono bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
+            /viz-bin/VizieR?-source=I%2F337%2Fgaia&-c=166.4167%20-58.7333&-c.rm=2&-out.max=5
+          </code>
+        </div>
+        <div class="shrink-0 flex items-center gap-2">
+          <span>Último barrido:</span>
+          <span id="lastUpdated" class="font-mono font-semibold text-slate-700 dark:text-slate-200">--:--:--</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grid de los 7 Servidores de la Campaña -->
+    <main id="serversList" class="mt-6 space-y-3.5">
+      <!-- Renderizado dinámicamente -->
+    </main>
+
+    <!-- Footer Técnico y Exportación -->
+    <footer class="mt-8 pt-5 border-t border-slate-200 dark:border-slate-800/90 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
+      <div class="max-w-3xl space-y-1">
+        <p class="font-medium text-slate-700 dark:text-slate-300">
+          Nota técnica sobre Gaia DR1 (<code class="font-mono">I/337/gaia</code>) en espejos secundarios:
+        </p>
+        <p>
+          Al superar los 1.140 millones de fuentes, algunos espejos regionales no alojan localmente <code class="font-mono">I/337/gaia</code> (devolviendo HTML con <em>"No catalogue found"</em> bajo HTTP 200) o redirigen la búsqueda hacia CDS Estrasburgo con mayor latencia. El analizador inspecciona el DOM HTML de <code class="font-mono">/viz-bin/VizieR</code> para distinguir un servidor web activo de una consulta de datos realmente exitosa.
+        </p>
+      </div>
+
+      <!-- Botones de Exportación para Campaña -->
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button id="copyReportBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium transition">
+          <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path>
+          </svg>
+          Copiar Reporte Texto
+        </button>
+        <button id="downloadCsvBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium transition">
+          <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+          </svg>
+          Exportar CSV
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Modal de Inspección de HTML y Diagnóstico -->
+  <div id="htmlModal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl">
+      <div class="flex items-start justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 gap-4">
+        <div class="min-w-0">
+          <h3 id="modalTitle" class="font-bold text-base text-slate-900 dark:text-slate-100">Inspección de Respuesta /viz-bin/VizieR</h3>
+          <p id="modalUrl" class="text-xs font-mono text-indigo-600 dark:text-indigo-400 truncate mt-0.5"></p>
+        </div>
+        <button id="closeModalBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Pestañas del Modal -->
+      <div class="flex items-center gap-1 px-5 pt-2.5 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-xs">
+        <button type="button" data-modal-tab="diag" class="modal-tab-btn px-3 py-2 font-semibold border-b-2 border-indigo-500 text-indigo-600 dark:text-indigo-400">
+          Diagnóstico del Parser
+        </button>
+        <button type="button" data-modal-tab="text" class="modal-tab-btn px-3 py-2 font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
+          Texto Extraído (Limpio)
+        </button>
+        <button type="button" data-modal-tab="raw" class="modal-tab-btn px-3 py-2 font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
+          Código Fuente HTML
+        </button>
+      </div>
+
+      <!-- Contenido de Pestañas -->
+      <div class="p-5 overflow-auto flex-1">
+        <!-- Tab 1: Diagnóstico -->
+        <div id="modalTabDiag" class="space-y-2 text-xs">
+          <div id="modalDiagnostics" class="space-y-1.5"></div>
+        </div>
+
+        <!-- Tab 2: Texto Limpio -->
+        <div id="modalTabText" class="hidden">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Contenido textual visible extraído del DOM:</div>
+          <pre id="modalCleanText" class="text-xs font-mono bg-slate-100 dark:bg-[#05080f] border border-slate-200 dark:border-slate-800 p-4 rounded-xl overflow-x-auto whitespace-pre-wrap break-words text-slate-800 dark:text-slate-300 leading-relaxed"></pre>
+        </div>
+
+        <!-- Tab 3: Código Crudo -->
+        <div id="modalTabRaw" class="hidden">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Fragmento HTML crudo recibido del servidor:</div>
+          <pre id="modalRawHtml" class="text-xs font-mono bg-slate-100 dark:bg-[#05080f] border border-slate-200 dark:border-slate-800 p-4 rounded-xl overflow-x-auto whitespace-pre-wrap break-all text-slate-800 dark:text-slate-300 leading-relaxed"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // LISTA EXACTA DE LOS 7 SERVIDORES DE LA CAMPAÑA
+    // =========================================================================
+    const CAMPAIGN_SERVERS = [
+      {
+        id: 'cds',
+        name: 'CDS, Strasbourg, France',
+        host: 'vizier.cds.unistra.fr',
+        path: '/viz-bin/VizieR',
+        flag: '🇫🇷'
+      },
+      {
+        id: 'adac',
+        name: 'ADAC, Tokyo, Japan',
+        host: 'vizier.nao.ac.jp',
+        path: '/viz-bin/VizieR',
+        flag: '🇯🇵'
+      },
+      {
+        id: 'iucaa',
+        name: 'IUCAA, Pune, India',
+        host: 'vizier.iucaa.in',
+        path: '/viz-bin/VizieR',
+        flag: '🇮🇳'
+      },
+      {
+        id: 'inasan',
+        name: 'INASAN, Russia',
+        host: 'vizier.inasan.ru',
+        path: '/viz-bin/VizieR',
+        flag: '🇷🇺'
+      },
+      {
+        id: 'beijing',
+        name: 'Beijing Obs., China',
+        host: 'data.bao.ac.cn',
+        path: '/viz-bin/VizieR',
+        flag: '🇨🇳'
+      },
+      {
+        id: 'idia',
+        name: 'IDIA, South Africa',
+        host: 'vizier.idia.ac.za',
+        path: '/viz-bin/VizieR',
+        flag: '🇿🇦'
+      },
+      {
+        id: 'naoc',
+        name: 'NAOC, China',
+        host: 'vizier.china-vo.org',
+        path: '/viz-bin/VizieR',
+        flag: '🇨🇳'
+      }
+    ];
+
+    // Almacén del estado actual de cada servidor
+    const serverStates = {};
+    let isCheckingAll = false;
+    let autoRefreshTimer = null;
+    let autoCountdownTimer = null;
+    let secondsRemaining = 0;
+
+    // Referencias DOM
+    const catalogPreset = document.getElementById('catalogPreset');
+    const catalogInput = document.getElementById('catalogInput');
+    const fieldPreset = document.getElementById('fieldPreset');
+    const coordsInput = document.getElementById('coordsInput');
+    const radiusInput = document.getElementById('radiusInput');
+    const timeoutSelect = document.getElementById('timeoutSelect');
+    const queryPreview = document.getElementById('queryPreview');
+    const checkAllBtn = document.getElementById('checkAllBtn');
+    const refreshIcon = document.getElementById('refreshIcon');
+    const checkBtnText = document.getElementById('checkBtnText');
+    const lastUpdated = document.getElementById('lastUpdated');
+    const serversList = document.getElementById('serversList');
+    const autoRefreshSelect = document.getElementById('autoRefreshSelect');
+    const autoCountdown = document.getElementById('autoCountdown');
+
+    // =========================================================================
+    // TEMA CLARO / OSCURO (Por defecto Oscuro Astro-Ops)
+    // =========================================================================
+    function initTheme() {
+      const saved = localStorage.getItem('vizier_gaia_theme');
+      if (saved === 'light') {
+        document.documentElement.classList.remove('dark');
+      } else {
+        document.documentElement.classList.add('dark');
+      }
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('vizier_gaia_theme', isDark ? 'dark' : 'light');
+    });
+
+    // =========================================================================
+    // CONSTRUCCIÓN DE URL EXACTA PARA /viz-bin/VizieR
+    // =========================================================================
+    function buildQueryString() {
+      const source = encodeURIComponent(catalogInput.value.trim() || 'I/337/gaia');
+      const coords = encodeURIComponent(coordsInput.value.trim() || '166.4167 -58.7333');
+      const radius = encodeURIComponent(radiusInput.value.trim() || '2');
+      return `?-source=${source}&-c=${coords}&-c.rm=${radius}&-out.max=5`;
+    }
+
+    function buildFullUrl(server, protocol = 'https') {
+      return `${protocol}://${server.host}${server.path}${buildQueryString()}`;
+    }
+
+    function updateQueryPreview() {
+      queryPreview.textContent = `/viz-bin/VizieR${buildQueryString()}`;
+    }
+
+    catalogPreset.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val !== 'custom') {
+        const opt = e.target.selectedOptions[0];
+        catalogInput.value = val;
+        radiusInput.value = opt.dataset.radius || '2';
+        updateQueryPreview();
+        runAllServers();
+      } else {
+        catalogInput.focus();
+      }
+    });
+
+    fieldPreset.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val !== 'custom') {
+        coordsInput.value = val;
+        updateQueryPreview();
+        runAllServers();
+      } else {
+        coordsInput.focus();
+      }
+    });
+
+    catalogInput.addEventListener('input', () => {
+      catalogPreset.value = 'custom';
+      updateQueryPreview();
+    });
+
+    coordsInput.addEventListener('input', () => {
+      fieldPreset.value = 'custom';
+      updateQueryPreview();
+    });
+
+    radiusInput.addEventListener('input', updateQueryPreview);
+
+    [catalogInput, coordsInput, radiusInput].forEach(el => {
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') runAllServers();
+      });
+    });
+
+    // =========================================================================
+    // ANALIZADOR ESTRICTO DE RESPUESTA HTML DE /viz-bin/VizieR
+    // =========================================================================
+    function analyzeVizierHtml(htmlText, catalogCode) {
+      if (!htmlText || typeof htmlText !== 'string' || htmlText.trim().length === 0) {
+        return {
+          category: 'DOWN',
+          detail: '0 filas — Respuesta vacía del servidor',
+          rowsFound: 0,
+          matchedTotal: null,
+          cleanText: '',
+          diagnostics: ['Cuerpo de respuesta vacío (0 bytes).']
+        };
+      }
+
+      const trimmed = htmlText.trim();
+      const diagnostics = [];
+
+      // Parsear HTML y limpiar scripts/estilos para inspeccionar texto real primero
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(trimmed, 'text/html');
+      doc.querySelectorAll('script, style, noscript').forEach(el => el.remove());
+
+      const rawBodyText = doc.body ? doc.body.textContent : trimmed;
+      const bodyText = rawBodyText.replace(/\s+/g, ' ').trim();
+      const cleanLinesText = rawBodyText
+        .split('\n')
+        .map(line => line.trim())
+        .filter(line => line.length > 0)
+        .join('\n');
+
+      // 1. Detectar errores HTTP / Gateway / 404 embebidos (tanto en HTML crudo como en texto normalizado con saltos de línea)
+      const httpErrorPatterns = [
+        {
+          regex: /(?:^|\b)404\b[\s\S]{0,80}(?:Not\s+Found|This\s+page\s+is\s+currently\s+unavailable|unavailable|no\s+encontrada)/i,
+          msg: 'Error 404 — Página no disponible ("404 This page is currently unavailable")'
+        },
+        {
+          regex: /(?:<title>[^<]*404[^<]*<\/title>|The\s+requested\s+URL\s+\/viz-bin\/VizieR\s+was\s+not\s+found|This\s+page\s+is\s+currently\s+unavailable)/i,
+          msg: 'Error 404 — Página no disponible en este servidor'
+        },
+        { regex: /(?:403\s+Forbidden|<title>[^<]*403[^<]*<\/title>)/i, msg: 'Error 403 Forbidden (acceso denegado por el servidor)' },
+        { regex: /502\s+Bad\s+Gateway/i, msg: 'Error 502 Bad Gateway (el CGI VizieR detrás del proxy no responde)' },
+        { regex: /503\s+Service\s+(Temporarily\s+)?Unavailable/i, msg: 'Error 503 Service Unavailable (servidor saturado o en mantenimiento)' },
+        { regex: /504\s+Gateway\s+Time-?out/i, msg: 'Error 504 Gateway Time-out (la consulta al catálogo tardó demasiado)' },
+        { regex: /(?:500\s+)?Internal\s+Server\s+Error/i, msg: 'Error 500 Internal Server Error en el servidor web' }
+      ];
+
+      for (const ep of httpErrorPatterns) {
+        if (ep.regex.test(trimmed) || ep.regex.test(bodyText)) {
+          diagnostics.push(`Patrón de error HTTP detectado: ${ep.msg}`);
+          return {
+            category: 'DOWN',
+            detail: ep.msg,
+            rowsFound: 0,
+            matchedTotal: null,
+            cleanText: cleanLinesText.slice(0, 2000) || trimmed.slice(0, 2000),
+            diagnostics
+          };
+        }
+      }
+
+      // Verificar firma genuina de VizieR (evita clasificar páginas genéricas del servidor o errores de proxy como VizieR)
+      const isVizierPage = /VizieR\s+(?:Service|Catalogue|Query|astronomical|Result)/i.test(bodyText) ||
+                           /Centre\s+de\s+Donn[ée]es\s+astronomiques/i.test(bodyText) ||
+                           (/VizieR/i.test(bodyText) && /(?:RA_ICRS|DE_ICRS|No\s+object\s+found|No\s+catalogue\s+found|-source)/i.test(bodyText));
+
+      diagnostics.push(`Firma genuina VizieR en HTML: ${isVizierPage ? 'Sí' : 'No detectada'}`);
+
+      // Si no es una página genuina de VizieR, nunca puede ser "SIN DATOS"; es un fallo de endpoint/servidor
+      if (!isVizierPage) {
+        const pageTitle = (doc.querySelector('title')?.textContent || '').trim();
+        const titleHint = pageTitle ? ` (Título: "${pageTitle.slice(0, 60)}")` : '';
+        diagnostics.push('El HTML recibido no pertenece al CGI de VizieR (página caída, error 404 o portal genérico).');
+        return {
+          category: 'DOWN',
+          detail: `Página no disponible — No responde el servicio VizieR${titleHint}`,
+          rowsFound: 0,
+          matchedTotal: null,
+          cleanText: cleanLinesText.slice(0, 4000),
+          diagnostics
+        };
+      }
+
+      // 2. Detección explícita de respuestas SIN OBJETOS ("No object found", "0 object(s) found", etc.)
+      // En un campo rico de prueba esto indica índice espacial vacío o réplica incompleta -> WARNING (NO OK)
+      const noObjectRegex = /(No\s+(?:object|record|matching\s+record)s?\s+found[^\n<.]{0,90}|0\s+(?:object|record|row)s?\s+found[^\n<.]{0,60})/i;
+      const noObjectMatch = bodyText.match(noObjectRegex);
+      if (noObjectMatch) {
+        const exactMsg = noObjectMatch[0].trim();
+        diagnostics.push(`Respuesta sin registros detectada: "${exactMsg}"`);
+        diagnostics.push('Regla anti falsos positivos: HTTP 200 sin estrellas en campo de prueba se marca como Sin datos / Índice vacío.');
+        return {
+          category: 'NO_CATALOG',
+          detail: `0 filas — "${exactMsg}"`,
+          rowsFound: 0,
+          matchedTotal: '0 objetos',
+          cleanText: cleanLinesText.slice(0, 6000),
+          diagnostics
+        };
+      }
+
+      // 3. Detectar errores explícitos de catálogo o base de datos en /viz-bin/VizieR
+      const catalogErrorPatterns = [
+        { regex: /No\s+catalogue\s+found/i, msg: `Catálogo ${catalogCode} no encontrado ("No catalogue found")` },
+        { regex: /Catalogue\s+[^\n<]{1,40}\s+not\s+found/i, msg: `Catálogo ${catalogCode} no alojado en este espejo` },
+        { regex: /Unknown\s+catalogue/i, msg: `Catálogo desconocido (${catalogCode}) en este mirror` },
+        { regex: /Error\s+in\s+query/i, msg: 'Error en la sintaxis o ejecución de consulta ("Error in query")' },
+        { regex: /Cannot\s+connect/i, msg: 'Error interno VizieR: "Cannot connect" al motor de catálogos' },
+        { regex: /Fatal\s+error/i, msg: 'Error fatal reportado por el CGI de VizieR' },
+        { regex: /Service\s+unavailable/i, msg: 'Servicio de base de datos VizieR no disponible' },
+        { regex: /\*\*\*\s*ERROR/i, msg: 'Mensaje *** ERROR devuelto por VizieR' }
+      ];
+
+      for (const ep of catalogErrorPatterns) {
+        if (ep.regex.test(bodyText) || ep.regex.test(trimmed)) {
+          diagnostics.push(`Error de catálogo/CGI detectado: ${ep.msg}`);
+          return {
+            category: 'NO_CATALOG',
+            detail: `0 filas — ${ep.msg}`,
+            rowsFound: 0,
+            matchedTotal: null,
+            cleanText: cleanLinesText.slice(0, 6000),
+            diagnostics
+          };
+        }
+      }
+
+      // 4. Validación positiva estricta de filas reales de resultados en el DOM
+      // Descartamos formularios (<form>) y tablas de metadatos/descripción de columnas
+      const astroHeaderTokens = ['RA_ICRS', 'DE_ICRS', 'Source', 'Gmag', '<Gmag>', 'Plx', 'pmRA', '_RAJ2000', '_DEJ2000', 'HIP', '2MASS', 'RAJ2000', 'DEJ2000'];
+      const foundTokens = astroHeaderTokens.filter(tok => bodyText.includes(tok));
+      if (foundTokens.length > 0) {
+        diagnostics.push(`Cabeceras astronómicas detectadas: ${foundTokens.join(', ')}`);
+      }
+
+      // Buscar resumen explícito de coincidencias (ej. "5 out of 142 rows", "142 objects found")
+      let matchedTotal = null;
+      const outOfMatch = bodyText.match(/(\d+)\s+out\s+of\s+(\d+)\s+(?:rows|records|objects)/i);
+      const recordsMatch = bodyText.match(/([1-9]\d*)\s+(?:record\(s\)|records|rows|objects)\s+(?:found|matched|selected|displayed)/i);
+      if (outOfMatch) {
+        matchedTotal = `${outOfMatch[1]} de ${outOfMatch[2]} filas`;
+        diagnostics.push(`Contador VizieR: "${outOfMatch[0]}"`);
+      } else if (recordsMatch) {
+        matchedTotal = `${recordsMatch[1]} registros`;
+        diagnostics.push(`Contador VizieR: "${recordsMatch[0]}"`);
+      }
+
+      // Inspeccionar tablas fuera de <form> para contar filas reales de datos
+      const tables = Array.from(doc.querySelectorAll('table')).filter(tbl => !tbl.closest('form'));
+      let maxRealDataRows = 0;
+
+      for (const table of tables) {
+        const tableText = table.textContent || '';
+        // Ignorar tablas de descripción de columnas típicas de VizieR ("Bytes", "Format", "Units", "Label", "Explanations")
+        const isMetadataTable = /\bBytes\b/i.test(tableText) && /\bFormat\b/i.test(tableText) && /\bUnits\b/i.test(tableText);
+        if (isMetadataTable) continue;
+
+        const rows = Array.from(table.querySelectorAll('tr'));
+        const validDataRows = rows.filter(tr => {
+          // Descartar filas dentro de thead o con solo th
+          if (tr.closest('thead')) return false;
+          const tds = Array.from(tr.querySelectorAll('td'));
+          if (tds.length < 3) return false;
+
+          // Excluir filas que contengan inputs de formulario
+          if (tr.querySelector('input, select, textarea')) return false;
+
+          const rowClass = (tr.getAttribute('class') || '').toLowerCase();
+          const hasOddEvenClass = /\b(odd|even|data|res)\b/.test(rowClass);
+
+          // Verificar que las celdas contengan valores numéricos típicos de coordenadas/IDs/magnitudes
+          const numericCells = tds.filter(td => {
+            const txt = td.textContent.trim();
+            return /^[+-]?\d+\.\d+$/.test(txt) || /^\d{10,}$/.test(txt) || /^\d{2}\s+\d{2}\s+\d{2}(\.\d+)?$/.test(txt);
+          });
+
+          return (hasOddEvenClass && numericCells.length >= 1) || numericCells.length >= 2;
+        });
+
+        if (validDataRows.length > maxRealDataRows) {
+          maxRealDataRows = validDataRows.length;
+        }
+      }
+
+      diagnostics.push(`Tablas analizadas (fuera de <form>): ${tables.length} | Filas reales de datos extraídas: ${maxRealDataRows}`);
+
+      // Exigir >= 1 fila real de datos para marcar como OPERATIONAL (OK)
+      if (maxRealDataRows >= 1) {
+        const rowsLabel = `${maxRealDataRows} ${maxRealDataRows === 1 ? 'fila de datos verificada' : 'filas de datos verificadas'}`;
+        const extraTotal = matchedTotal ? ` (${matchedTotal})` : '';
+        return {
+          category: 'OPERATIONAL',
+          detail: `${rowsLabel}${extraTotal}`,
+          rowsFound: maxRealDataRows,
+          matchedTotal,
+          cleanText: cleanLinesText.slice(0, 6000),
+          diagnostics
+        };
+      }
+
+      // Si respondió HTML de VizieR pero con 0 filas de datos reales -> WARNING (NO OK)
+      if (isVizierPage) {
+        diagnostics.push('Bloqueo anti falsos positivos: 0 filas reales de datos detectadas en el DOM.');
+        return {
+          category: 'NO_CATALOG',
+          detail: `0 filas — Respuesta sin registros de datos para ${catalogCode}`,
+          rowsFound: 0,
+          matchedTotal: null,
+          cleanText: cleanLinesText.slice(0, 6000),
+          diagnostics
+        };
+      }
+
+      return {
+        category: 'DOWN',
+        detail: '0 filas — Respuesta HTML inesperada (no corresponde a VizieR)',
+        rowsFound: 0,
+        matchedTotal: null,
+        cleanText: cleanLinesText.slice(0, 6000),
+        diagnostics
+      };
+    }
+
+    // =========================================================================
+    // MOTOR DE RED: FETCH DIRECTO (HTTPS/HTTP) + FALLBACK CORS PROXIES
+    // =========================================================================
+    async function fetchWithTimeout(url, timeoutMs, externalSignal) {
+      const hasTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0;
+      if (hasTimeout && timeoutMs <= 50) {
+        throw new DOMException('Timeout agotado', 'AbortError');
+      }
+
+      const controller = new AbortController();
+      const onExternalAbort = () => controller.abort();
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          throw new DOMException('Timeout agotado', 'AbortError');
+        }
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+
+      if (!hasTimeout) {
+        try {
+          return await fetch(url, {
+            signal: controller.signal,
+            cache: 'no-store'
+          });
+        } finally {
+          if (externalSignal) {
+            externalSignal.removeEventListener('abort', onExternalAbort);
+          }
+        }
+      }
+
+      let timer;
+      const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new DOMException('Timeout agotado', 'AbortError'));
+        }, timeoutMs);
+      });
+
+      try {
+        const res = await Promise.race([
+          fetch(url, {
+            signal: controller.signal,
+            cache: 'no-store'
+          }),
+          timeoutPromise
+        ]);
+        return res;
+      } finally {
+        clearTimeout(timer);
+        if (externalSignal) {
+          externalSignal.removeEventListener('abort', onExternalAbort);
+        }
+      }
+    }
+
+    async function readTextWithTimeout(response, timeoutMs, externalSignal) {
+      const hasTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0;
+      if (hasTimeout && timeoutMs <= 50) {
+        throw new DOMException('Timeout leyendo respuesta', 'AbortError');
+      }
+
+      if (!hasTimeout) {
+        return await response.text();
+      }
+
+      let timer;
+      const onExternalAbort = () => {};
+      const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new DOMException('Timeout leyendo respuesta', 'AbortError'));
+        }, timeoutMs);
+        if (externalSignal) {
+          if (externalSignal.aborted) {
+            clearTimeout(timer);
+            reject(new DOMException('Timeout leyendo respuesta', 'AbortError'));
+          } else {
+            externalSignal.addEventListener('abort', () => {
+              clearTimeout(timer);
+              reject(new DOMException('Timeout leyendo respuesta', 'AbortError'));
+            }, { once: true });
+          }
+        }
+      });
+
+      try {
+        return await Promise.race([response.text(), timeoutPromise]);
+      } finally {
+        clearTimeout(timer);
+        if (externalSignal) {
+          externalSignal.removeEventListener('abort', onExternalAbort);
+        }
+      }
+    }
+
+    async function checkSingleServer(server) {
+      const rawTimeoutVal = parseInt(timeoutSelect.value, 10);
+      const hasTimeout = !Number.isNaN(rawTimeoutVal) && rawTimeoutVal > 0;
+      const totalTimeoutMs = hasTimeout ? rawTimeoutVal : Infinity;
+      const catalogCode = catalogInput.value.trim() || 'I/337/gaia';
+      const globalStart = performance.now();
+      const remainingTime = () => hasTimeout ? Math.max(0, totalTimeoutMs - (performance.now() - globalStart)) : Infinity;
+
+      const masterController = new AbortController();
+      const masterTimer = hasTimeout ? setTimeout(() => masterController.abort(), totalTimeoutMs) : null;
+
+      try {
+        const checkPromise = executeServerChecks(server, catalogCode, totalTimeoutMs, globalStart, remainingTime, masterController.signal);
+        if (!hasTimeout) {
+          return await checkPromise;
+        }
+
+        return await Promise.race([
+          checkPromise,
+          new Promise((resolve) => {
+            masterController.signal.addEventListener('abort', () => {
+              const elapsed = Math.round(performance.now() - globalStart);
+              resolve({
+                status: 'TIMEOUT',
+                latency: elapsed,
+                method: 'Timeout global',
+                protocol: 'https',
+                usedUrl: buildFullUrl(server, 'https'),
+                detail: `Timeout estricto (> ${(totalTimeoutMs / 1000).toFixed(0)}s) esperando respuesta de ${catalogCode}`,
+                diagnostics: [`Límite global de ${(totalTimeoutMs / 1000).toFixed(0)}s alcanzado (${elapsed}ms). Peticiones activas abortadas.`],
+                cleanText: `Timeout estricto agotado (${elapsed} ms).`,
+                rawHtml: `Timeout estricto agotado (${elapsed} ms).\nURL: ${buildFullUrl(server, 'https')}`
+              });
+            }, { once: true });
+          })
+        ]);
+      } finally {
+        if (masterTimer) clearTimeout(masterTimer);
+      }
+    }
+
+    async function executeServerChecks(server, catalogCode, timeoutMs, globalStart, remainingTime, masterSignal) {
+      const hasTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0;
+      const timeoutLabel = hasTimeout ? `${(timeoutMs / 1000).toFixed(0)}s` : 'Sin límite';
+      const protocols = ['https', 'http'];
+      const attemptLog = [];
+      if (!hasTimeout) {
+        attemptLog.push('Modo sin límite de timeout activo: esperando respuesta natural de red/servidor.');
+      }
+
+      // -----------------------------------------------------------------------
+      // FASE 1: INTENTO DE CONEXIÓN DIRECTA (HTTPS -> HTTP)
+      // -----------------------------------------------------------------------
+      for (const proto of protocols) {
+        if (masterSignal.aborted || remainingTime() <= 100) break;
+
+        if (proto === 'http' && window.location.protocol === 'https:') {
+          attemptLog.push('HTTP directo omitido por política Mixed-Content del navegador; pasando a proxy.');
+          break;
+        }
+
+        const targetUrl = buildFullUrl(server, proto);
+        const t0 = performance.now();
+
+        try {
+          const response = await fetchWithTimeout(targetUrl, remainingTime(), masterSignal);
+          const latency = Math.round(performance.now() - t0);
+
+          if (!response.ok) {
+            attemptLog.push(`Directo (${proto.toUpperCase()}): HTTP ${response.status} en ${latency}ms`);
+            if (response.status === 404 || response.status === 403 || response.status >= 500) {
+              return {
+                status: 'DOWN',
+                latency: Math.round(performance.now() - globalStart),
+                method: `Directo (${proto.toUpperCase()})`,
+                protocol: proto,
+                usedUrl: targetUrl,
+                detail: `Error HTTP ${response.status} (${response.statusText || (response.status === 404 ? 'Not Found' : 'Error de servidor')})`,
+                diagnostics: attemptLog,
+                cleanText: `HTTP ${response.status} ${response.statusText}`,
+                rawHtml: `HTTP ${response.status} ${response.statusText}\nURL: ${targetUrl}`
+              };
+            }
+            continue;
+          }
+
+          const html = await readTextWithTimeout(response, remainingTime(), masterSignal);
+          const totalElapsed = Math.round(performance.now() - globalStart);
+          const analysis = analyzeVizierHtml(html, catalogCode);
+          attemptLog.push(`Directo (${proto.toUpperCase()}): HTTP 200 recibido (${html.length} bytes) en ${totalElapsed}ms`);
+
+          return {
+            status: analysis.category,
+            latency: totalElapsed,
+            method: `Directo (${proto.toUpperCase()})`,
+            protocol: proto,
+            usedUrl: targetUrl,
+            detail: analysis.detail,
+            diagnostics: [...attemptLog, ...analysis.diagnostics],
+            cleanText: analysis.cleanText,
+            rawHtml: html.slice(0, 8000)
+          };
+
+        } catch (err) {
+          const elapsed = Math.round(performance.now() - t0);
+          const totalElapsed = Math.round(performance.now() - globalStart);
+          if (err.name === 'AbortError' || masterSignal.aborted || (hasTimeout && remainingTime() <= 100)) {
+            attemptLog.push(`Directo (${proto.toUpperCase()}): Timeout tras ${totalElapsed}ms`);
+            return {
+              status: 'TIMEOUT',
+              latency: totalElapsed,
+              method: `Directo (${proto.toUpperCase()})`,
+              protocol: proto,
+              usedUrl: targetUrl,
+              detail: `Timeout (> ${timeoutLabel}) esperando respuesta de ${catalogCode}`,
+              diagnostics: attemptLog,
+              cleanText: `Timeout agotado (${totalElapsed} ms).`,
+              rawHtml: `Timeout agotado (${totalElapsed} ms) en petición directa.\nURL: ${targetUrl}`
+            };
+          }
+          attemptLog.push(`Directo (${proto.toUpperCase()}) bloqueado/fallido (${err.message}) en ${elapsed}ms`);
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // FASE 2: FALLBACK AUTOMÁTICO VÍA PROXIES CORS (HTTPS -> HTTP)
+      // -----------------------------------------------------------------------
+      const corsProxies = [
+        {
+          name: 'AllOrigins',
+          buildUrl: (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`
+        },
+        {
+          name: 'CorsProxy.io',
+          buildUrl: (u) => `https://corsproxy.io/?${encodeURIComponent(u)}`
+        },
+        {
+          name: 'CodeTabs',
+          buildUrl: (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`
+        }
+      ];
+
+      let hadTimeoutInProxy = false;
+
+      for (const proto of protocols) {
+        if (masterSignal.aborted || remainingTime() <= 150) break;
+        const targetUrl = buildFullUrl(server, proto);
+
+        for (const proxy of corsProxies) {
+          if (masterSignal.aborted || remainingTime() <= 150) {
+            hadTimeoutInProxy = true;
+            break;
+          }
+
+          const proxyUrl = proxy.buildUrl(targetUrl);
+          const t0 = performance.now();
+
+          try {
+            const res = await fetchWithTimeout(proxyUrl, remainingTime(), masterSignal);
+            const latency = Math.round(performance.now() - t0);
+
+            if (!res.ok) {
+              attemptLog.push(`Proxy ${proxy.name} (${proto.toUpperCase()}): HTTP ${res.status} en ${latency}ms`);
+              if (res.status === 404 || res.status === 403) {
+                return {
+                  status: 'DOWN',
+                  latency: Math.round(performance.now() - globalStart),
+                  method: `Proxy CORS (${proxy.name} • ${proto.toUpperCase()})`,
+                  protocol: proto,
+                  usedUrl: targetUrl,
+                  detail: `Error HTTP ${res.status} (${res.status === 404 ? 'Not Found — /viz-bin/VizieR no existe' : 'Forbidden'})`,
+                  diagnostics: attemptLog,
+                  cleanText: `HTTP ${res.status} devuelto por el servidor destino.`,
+                  rawHtml: `HTTP ${res.status}\nURL: ${targetUrl}`
+                };
+              }
+              if (res.status === 504 || res.status === 408) hadTimeoutInProxy = true;
+              continue;
+            }
+
+            const html = await readTextWithTimeout(res, remainingTime(), masterSignal);
+            const totalElapsed = Math.round(performance.now() - globalStart);
+            attemptLog.push(`Proxy ${proxy.name} (${proto.toUpperCase()}): Recibidos ${html.length} bytes en ${totalElapsed}ms`);
+
+            const analysis = analyzeVizierHtml(html, catalogCode);
+
+            if (analysis.category === 'DOWN' && html.trim().length === 0 && proto === 'https') {
+              attemptLog.push(`Respuesta vacía vía HTTPS en ${proxy.name}, intentando fallback HTTP...`);
+              continue;
+            }
+
+            return {
+              status: analysis.category,
+              latency: totalElapsed,
+              method: `Proxy CORS (${proxy.name} • ${proto.toUpperCase()})`,
+              protocol: proto,
+              usedUrl: targetUrl,
+              detail: analysis.detail,
+              diagnostics: [...attemptLog, ...analysis.diagnostics],
+              cleanText: analysis.cleanText,
+              rawHtml: html.slice(0, 8000)
+            };
+
+          } catch (proxyErr) {
+            const elapsed = Math.round(performance.now() - t0);
+            if (proxyErr.name === 'AbortError' || masterSignal.aborted || (hasTimeout && remainingTime() <= 150)) {
+              hadTimeoutInProxy = true;
+              attemptLog.push(`Proxy ${proxy.name} (${proto.toUpperCase()}): Timeout tras ${elapsed}ms`);
+              break;
+            } else {
+              attemptLog.push(`Proxy ${proxy.name} (${proto.toUpperCase()}): Error (${proxyErr.message})`);
+            }
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // FASE 3: SI TODOS LOS INTENTOS FALLARON
+      // -----------------------------------------------------------------------
+      const finalElapsed = Math.round(performance.now() - globalStart);
+      const fallbackUrl = buildFullUrl(server, 'https');
+      if (hadTimeoutInProxy || masterSignal.aborted) {
+        return {
+          status: 'TIMEOUT',
+          latency: finalElapsed,
+          method: 'Proxy CORS (Timeout)',
+          protocol: 'https',
+          usedUrl: fallbackUrl,
+          detail: `Tiempo límite agotado (> ${timeoutLabel}) consultando ${catalogCode}`,
+          diagnostics: attemptLog,
+          cleanText: 'Timeout agotado en todos los intentos.',
+          rawHtml: `Timeout agotado en todos los intentos.\n\nRegistro de intentos:\n${attemptLog.join('\n')}`
+        };
+      }
+
+      return {
+        status: 'DOWN',
+        latency: finalElapsed,
+        method: 'Directo + Proxy CORS',
+        protocol: 'https',
+        usedUrl: fallbackUrl,
+        detail: 'Servidor caído, error DNS/SSL o conexión rechazada',
+        diagnostics: attemptLog,
+        cleanText: `No se pudo establecer conexión con ${server.host}.`,
+        rawHtml: `No se pudo establecer conexión con ${server.host}.\n\nRegistro de intentos:\n${attemptLog.join('\n')}`
+      };
+    }
+
+    // =========================================================================
+    // RENDERIZADO DE TARJETAS DE SERVIDORES
+    // =========================================================================
+    function renderInitialCards() {
+      serversList.innerHTML = CAMPAIGN_SERVERS.map(server => `
+        <article id="card-${server.id}" class="bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-xs transition-all">
+          <div class="grid grid-cols-1 xl:grid-cols-12 xl:items-center gap-4">
+            
+            <!-- Columna Izquierda: Identidad del Servidor -->
+            <div class="flex items-start gap-3.5 min-w-0 xl:col-span-4">
+              <div class="text-2xl leading-none select-none pt-0.5 shrink-0">${server.flag}</div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100 truncate">
+                    ${server.name}
+                  </h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1 text-xs font-mono text-slate-500 dark:text-slate-400">
+                  <span class="text-indigo-600 dark:text-indigo-400 font-medium">${server.host}</span>
+                  <span class="text-slate-400 dark:text-slate-600">${server.path}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Columna Central/Derecha: Estado, Diagnóstico y Acciones -->
+            <div id="body-${server.id}" class="xl:col-span-8 flex items-center xl:justify-end pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-100 dark:border-slate-800">
+              <div class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse-dot"></span>
+                <span>Consultando /viz-bin/VizieR...</span>
+              </div>
+            </div>
+
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function renderServerResult(server, res) {
+      serverStates[server.id] = { server, res };
+      const card = document.getElementById(`card-${server.id}`);
+      const body = document.getElementById(`body-${server.id}`);
+      if (!card || !body) return;
+
+      // Configuración visual según los 4 estados requeridos
+      const visualMap = {
+        OPERATIONAL: {
+          badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+          dot: 'bg-emerald-500',
+          border: 'border-l-4 border-l-emerald-500',
+          label: 'OK (Datos reales)'
+        },
+        NO_CATALOG: {
+          badge: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30',
+          dot: 'bg-amber-500',
+          border: 'border-l-4 border-l-amber-500',
+          label: 'SIN DATOS / ÍNDICE VACÍO'
+        },
+        TIMEOUT: {
+          badge: 'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30',
+          dot: 'bg-orange-500',
+          border: 'border-l-4 border-l-orange-500',
+          label: 'LENTO / TIMEOUT'
+        },
+        DOWN: {
+          badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30',
+          dot: 'bg-rose-500',
+          border: 'border-l-4 border-l-rose-500',
+          label: 'CAÍDO / INACCESIBLE'
+        }
+      };
+
+      const style = visualMap[res.status] || visualMap.DOWN;
+      card.className = `bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 ${style.border} rounded-xl p-4 sm:p-5 shadow-xs transition-all`;
+
+      // Color de latencia
+      let latencyClass = 'text-emerald-600 dark:text-emerald-400';
+      if (res.latency > 4000) latencyClass = 'text-rose-600 dark:text-rose-400';
+      else if (res.latency > 1500) latencyClass = 'text-amber-600 dark:text-amber-400';
+
+      const directBrowserUrl = res.usedUrl || buildFullUrl(server, 'https');
+
+      body.innerHTML = `
+        <div class="w-full flex flex-col gap-2">
+          <!-- Fila Superior: Columnas fijas alineadas para Estado, Latencia, Método y Acciones -->
+          <div class="grid grid-cols-1 lg:grid-cols-[minmax(195px,auto)_84px_minmax(210px,1fr)_auto] items-center gap-2">
+            <!-- Columna 1: Badge Estado -->
+            <div class="flex lg:justify-start">
+              <span class="inline-flex items-center justify-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide border whitespace-nowrap ${style.badge}">
+                <span class="w-2 h-2 rounded-full shrink-0 ${style.dot}"></span>
+                ${style.label}
+              </span>
+            </div>
+
+            <!-- Columna 2: Latencia -->
+            <div class="flex lg:justify-end">
+              <span class="inline-flex items-center justify-center w-full lg:w-[84px] px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${latencyClass}" title="Tiempo total de respuesta">
+                ${res.latency > 0 ? `${res.latency} ms` : 'N/A'}
+              </span>
+            </div>
+
+            <!-- Columna 3: Método de conexión -->
+            <div class="min-w-0 flex">
+              <span class="inline-flex items-center w-full px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate" title="${escapeHtml(res.method)}">
+                ${escapeHtml(res.method)}
+              </span>
+            </div>
+
+            <!-- Columna 4: Botones de Acción Individual -->
+            <div class="flex items-center gap-1.5 lg:justify-end shrink-0">
+              <!-- Probar servidor individual -->
+              <button type="button" onclick="retestSingleServer('${server.id}')"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap transition"
+                title="Probar solo este servidor">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+                <span>Probar</span>
+              </button>
+
+              <!-- Abrir URL de consulta directamente en nueva pestaña -->
+              <a href="${directBrowserUrl}" target="_blank" rel="noopener noreferrer"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap transition"
+                title="Abrir consulta VizieR en nueva pestaña para verificación manual">
+                <span>Abrir</span>
+                <svg class="w-3 h-3 opacity-75 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                </svg>
+              </a>
+
+              <!-- Ver HTML / Diagnóstico -->
+              <button type="button" onclick="openHtmlModal('${server.id}')"
+                class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-400 border border-slate-200 dark:border-slate-700 text-xs font-mono font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap transition"
+                title="Ver HTML recibido y diagnóstico del parser">
+                Ver HTML
+              </button>
+            </div>
+          </div>
+
+          <!-- Fila Inferior: Diagnóstico Detallado -->
+          <p class="text-xs text-slate-600 dark:text-slate-400 font-medium lg:text-right truncate" title="${escapeHtml(res.detail)}">
+            ${escapeHtml(res.detail)}
+          </p>
+        </div>
+      `;
+    }
+
+    function updateSummaryKpis() {
+      const results = Object.values(serverStates).map(item => item.res);
+      const okList = results.filter(r => r.status === 'OPERATIONAL');
+      const noCatList = results.filter(r => r.status === 'NO_CATALOG');
+      const downOrTimeoutList = results.filter(r => r.status === 'DOWN' || r.status === 'TIMEOUT');
+
+      document.getElementById('statOk').textContent = okList.length;
+      document.getElementById('statNoCatalog').textContent = noCatList.length;
+      document.getElementById('statDown').textContent = downOrTimeoutList.length;
+
+      if (okList.length > 0) {
+        const avg = Math.round(okList.reduce((acc, cur) => acc + cur.latency, 0) / okList.length);
+        document.getElementById('statAvgLatency').textContent = `${avg} ms`;
+      } else {
+        document.getElementById('statAvgLatency').textContent = '-';
+      }
+    }
+
+    // =========================================================================
+    // EJECUCIÓN DE CONSULTAS (GLOBAL, INDIVIDUAL Y AUTO-REFRESCO)
+    // =========================================================================
+    async function runAllServers() {
+      if (isCheckingAll) return;
+      isCheckingAll = true;
+
+      checkAllBtn.disabled = true;
+      refreshIcon.classList.add('animate-spin');
+      checkBtnText.textContent = 'Verificando...';
+
+      renderInitialCards();
+
+      try {
+        await Promise.all(
+          CAMPAIGN_SERVERS.map(async (server) => {
+            const result = await checkSingleServer(server);
+            renderServerResult(server, result);
+            updateSummaryKpis();
+          })
+        );
+      } finally {
+        lastUpdated.textContent = new Date().toLocaleTimeString();
+        isCheckingAll = false;
+        checkAllBtn.disabled = false;
+        refreshIcon.classList.remove('animate-spin');
+        checkBtnText.textContent = 'Verificar Todos Ahora';
+        resetAutoCountdown();
+      }
+    }
+
+    window.retestSingleServer = async function(serverId) {
+      const server = CAMPAIGN_SERVERS.find(s => s.id === serverId);
+      if (!server) return;
+
+      const body = document.getElementById(`body-${server.id}`);
+      if (body) {
+        body.innerHTML = `
+          <div class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse-dot"></span>
+            <span>Re-consultando /viz-bin/VizieR...</span>
+          </div>
+        `;
+      }
+
+      const result = await checkSingleServer(server);
+      renderServerResult(server, result);
+      updateSummaryKpis();
+      lastUpdated.textContent = new Date().toLocaleTimeString();
+    };
+
+    function resetAutoCountdown() {
+      clearInterval(autoRefreshTimer);
+      clearInterval(autoCountdownTimer);
+
+      const intervalSec = parseInt(autoRefreshSelect.value, 10) || 0;
+      if (intervalSec <= 0) {
+        autoCountdown.classList.add('hidden');
+        return;
+      }
+
+      secondsRemaining = intervalSec;
+      autoCountdown.textContent = `${secondsRemaining}s`;
+      autoCountdown.classList.remove('hidden');
+
+      autoCountdownTimer = setInterval(() => {
+        secondsRemaining -= 1;
+        if (secondsRemaining <= 0) {
+          autoCountdown.textContent = '0s';
+        } else {
+          autoCountdown.textContent = `${secondsRemaining}s`;
+        }
+      }, 1000);
+
+      autoRefreshTimer = setTimeout(() => {
+        runAllServers();
+      }, intervalSec * 1000);
+    }
+
+    autoRefreshSelect.addEventListener('change', resetAutoCountdown);
+
+    // =========================================================================
+    // MODAL DE INSPECCIÓN DE HTML Y DIAGNÓSTICO (CON PESTAÑAS)
+    // =========================================================================
+    const htmlModal = document.getElementById('htmlModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalUrl = document.getElementById('modalUrl');
+    const modalDiagnostics = document.getElementById('modalDiagnostics');
+    const modalCleanText = document.getElementById('modalCleanText');
+    const modalRawHtml = document.getElementById('modalRawHtml');
+    const modalTabBtns = document.querySelectorAll('.modal-tab-btn');
+
+    function switchModalTab(tabKey) {
+      modalTabBtns.forEach(btn => {
+        const active = btn.dataset.modalTab === tabKey;
+        btn.classList.toggle('border-indigo-500', active);
+        btn.classList.toggle('text-indigo-600', active);
+        btn.classList.toggle('dark:text-indigo-400', active);
+        btn.classList.toggle('border-transparent', !active);
+        btn.classList.toggle('text-slate-500', !active);
+        btn.classList.toggle('dark:text-slate-400', !active);
+      });
+
+      document.getElementById('modalTabDiag').classList.toggle('hidden', tabKey !== 'diag');
+      document.getElementById('modalTabText').classList.toggle('hidden', tabKey !== 'text');
+      document.getElementById('modalTabRaw').classList.toggle('hidden', tabKey !== 'raw');
+    }
+
+    modalTabBtns.forEach(btn => {
+      btn.addEventListener('click', () => switchModalTab(btn.dataset.modalTab));
+    });
+
+    window.openHtmlModal = function(serverId) {
+      const entry = serverStates[serverId];
+      if (!entry) return;
+
+      modalTitle.textContent = `${entry.server.name} (${entry.server.host})`;
+      modalUrl.textContent = entry.res.usedUrl || buildFullUrl(entry.server, 'https');
+
+      const diagItems = (entry.res.diagnostics || [])
+        .map(d => `<div class="font-mono text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-950/70 px-3 py-2 rounded-lg border border-slate-200/70 dark:border-slate-800">• ${escapeHtml(d)}</div>`)
+        .join('');
+
+      modalDiagnostics.innerHTML = `
+        <div class="font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider text-[11px] mb-2">
+          Traza de Red y Diagnóstico del Parser:
+        </div>
+        ${diagItems}
+      `;
+
+      modalCleanText.textContent = entry.res.cleanText || 'Sin texto extraído disponible.';
+      modalRawHtml.textContent = entry.res.rawHtml || 'Sin contenido HTML disponible.';
+      switchModalTab('diag');
+      htmlModal.classList.remove('hidden');
+    };
+
+    document.getElementById('closeModalBtn').addEventListener('click', () => {
+      htmlModal.classList.add('hidden');
+    });
+
+    htmlModal.addEventListener('click', (e) => {
+      if (e.target === htmlModal) htmlModal.classList.add('hidden');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !htmlModal.classList.contains('hidden')) {
+        htmlModal.classList.add('hidden');
+      }
+    });
+
+    // =========================================================================
+    // EXPORTACIÓN DE REPORTE (TEXTO PARA CAMPAÑA / CSV)
+    // =========================================================================
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      const text = document.getElementById('toastMessage');
+      text.textContent = msg;
+      banner.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        banner.classList.remove('translate-y-2', 'opacity-0');
+      });
+      setTimeout(() => {
+        banner.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => banner.classList.add('hidden'), 300);
+      }, 2800);
+    }
+
+    document.getElementById('copyReportBtn').addEventListener('click', () => {
+      const catalog = catalogInput.value.trim() || 'I/337/gaia';
+      const coords = coordsInput.value.trim();
+      const radius = radiusInput.value.trim();
+      const timestamp = new Date().toISOString();
+
+      const lines = [
+        `=== REPORTE DE ESTADO SERVIDORES VIZIER (CAMPAÑA) ===`,
+        `Fecha (UTC): ${timestamp}`,
+        `Catálogo: ${catalog} | Coordenadas: ${coords} | Radio: ${radius} arcmin | Endpoint: /viz-bin/VizieR`,
+        `-----------------------------------------------------`
+      ];
+
+      CAMPAIGN_SERVERS.forEach(s => {
+        const entry = serverStates[s.id];
+        if (!entry) {
+          lines.push(`[PENDIENTE] ${s.name} (${s.host})`);
+        } else {
+          lines.push(`[${entry.res.status}] ${s.name} (${s.host}) -> ${entry.res.latency}ms | ${entry.res.detail} [${entry.res.method}]`);
+        }
+      });
+
+      const reportText = lines.join('\n');
+      const textarea = document.createElement('textarea');
+      textarea.value = reportText;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Reporte de estado copiado al portapapeles');
+      } catch (err) {
+        showToast('No se pudo copiar automáticamente');
+      }
+      document.body.removeChild(textarea);
+    });
+
+    document.getElementById('downloadCsvBtn').addEventListener('click', () => {
+      const catalog = catalogInput.value.trim() || 'I/337/gaia';
+      const timestamp = new Date().toISOString();
+      const headers = ['Timestamp_UTC', 'Servidor', 'Host', 'Ruta', 'Catalogo', 'Estado', 'Latencia_ms', 'Metodo', 'Diagnostico'];
+      const rows = [headers.join(',')];
+
+      CAMPAIGN_SERVERS.forEach(s => {
+        const entry = serverStates[s.id];
+        const status = entry ? entry.res.status : 'PENDIENTE';
+        const latency = entry ? entry.res.latency : '';
+        const method = entry ? entry.res.method : '';
+        const detail = entry ? entry.res.detail.replace(/"/g, '""') : '';
+
+        rows.push([
+          `"${timestamp}"`,
+          `"${s.name}"`,
+          `"${s.host}"`,
+          `"${s.path}"`,
+          `"${catalog}"`,
+          `"${status}"`,
+          latency,
+          `"${method}"`,
+          `"${detail}"`
+        ].join(','));
+      });
+
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `vizier_status_${catalog.replace(/\//g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Archivo CSV descargado');
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Eventos iniciales
+    checkAllBtn.addEventListener('click', runAllServers);
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      updateQueryPreview();
+      runAllServers();
+    });
+  </script>
+</body>
+</html>

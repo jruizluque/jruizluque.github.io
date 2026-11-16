@@ -177,6 +177,7 @@
             <option value="I/337/gaia" data-radius="2">I/337/gaia (Gaia DR1)</option>
             <option value="I/355/gaiadr3" data-radius="2">I/355/gaiadr3 (Gaia DR3)</option>
             <option value="I/239/hip_main" data-radius="30">I/239/hip_main (Hipparcos)</option>
+            <option value="I/317/ppmxl" data-radius="2">I/317/ppmxl (PPMXL)</option>
             <option value="II/246/out" data-radius="2">II/246/out (2MASS)</option>
             <option value="custom">Personalizado...</option>
           </select>
@@ -230,11 +231,11 @@
             <select id="timeoutSelect"
               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
               <option value="10000">10s</option>
-              <option value="12000">12s</option>
+              <option value="12000" selected>12s</option>
               <option value="15000">15s</option>
               <option value="20000">20s</option>
               <option value="40000">40s</option>
-              <option value="0" selected>Default</option>
+              <option value="0">Default</option>
             </select>
           </div>
         </div>
@@ -394,7 +395,14 @@
         host: 'vizier.china-vo.org',
         path: '/viz-bin/VizieR',
         flag: '🇨🇳'
-      }
+      }/*,
+      {
+        id: 'cfa',
+        name: 'CFA, Harvard',
+        host: 'vizier.cfa.harvard.edu',
+        path: '/viz-bin/VizieR',
+        flag: '🇺🇸'
+      }*/
     ];
 
     // Almacén del estado actual de cada servidor
@@ -601,6 +609,7 @@
 
       // 3. Detectar errores explícitos de catálogo o base de datos en /viz-bin/VizieR
       const catalogErrorPatterns = [
+        { regex: /No\s+Suitable\s+Catalog(?:ue)?\s+or\s+Table|No\s+catalog(?:ue)?\s+or\s+table\s+matching\s+your\s+choices/i, msg: `El espejo no ofrece el catálogo o tabla ${catalogCode}` },
         { regex: /No\s+catalogue\s+found/i, msg: `Catálogo ${catalogCode} no encontrado ("No catalogue found")` },
         { regex: /Catalogue\s+[^\n<]{1,40}\s+not\s+found/i, msg: `Catálogo ${catalogCode} no alojado en este espejo` },
         { regex: /Unknown\s+catalogue/i, msg: `Catálogo desconocido (${catalogCode}) en este mirror` },
@@ -645,8 +654,8 @@
         diagnostics.push(`Contador VizieR: "${recordsMatch[0]}"`);
       }
 
-      // Inspeccionar tablas fuera de <form> para contar filas reales de datos
-      const tables = Array.from(doc.querySelectorAll('table')).filter(tbl => !tbl.closest('form'));
+      // Algunas respuestas de VizieR incluyen la tabla de resultados dentro de un <form>.
+      const tables = Array.from(doc.querySelectorAll('table'));
       let maxRealDataRows = 0;
 
       for (const table of tables) {
@@ -682,7 +691,7 @@
         }
       }
 
-      diagnostics.push(`Tablas analizadas (fuera de <form>): ${tables.length} | Filas reales de datos extraídas: ${maxRealDataRows}`);
+      diagnostics.push(`Tablas analizadas: ${tables.length} | Filas reales de datos extraídas: ${maxRealDataRows}`);
 
       // Exigir >= 1 fila real de datos para marcar como OPERATIONAL (OK)
       if (maxRealDataRows >= 1) {

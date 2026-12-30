@@ -1,5 +1,6 @@
-// Observations will be loaded from data/observations.csv (columns: Dato,Target,Observatory,Instrument,Filter,Notes,ETD,AAVSO,ExoClock)
+// Observations use data/observations.csv; MicroObservatory entries use data/microobservatory.csv.
 let observationsData = [];
+let microObservatoryData = [];
 let linksData = [];
 
 function parseCSV(text){
@@ -19,12 +20,12 @@ function parseCSV(text){
     const mapped = {
       date: obj['Date'] || obj['date'] || '',
       target: obj['Target'] || obj['target'] || '',
-      station: obj['Observatory'] || obj['Station'] || '',
+      station: obj['Observatory'] || obj['Telescope'] || obj['Station'] || '',
       instrument: obj['Instrument'] || '',
       filter: obj['Filter'] || '',
       notes: obj['Notes'] || '',
       etd: obj['ETD'] || obj['etd'] || '',
-      aavso: obj['AAVSO'] || obj['aavso'] || '',
+      aavso: obj['AAVSO'] || obj['aavso'] || obj['Database'] || obj['database'] || '',
       exoclock: obj['ExoClock'] || obj['exoclock'] || '',
       databases: obj['Databases'] || ''
     };
@@ -161,14 +162,28 @@ async function loadObservationsCSV(){
   }
 }
 
+async function loadMicroObservatoryCSV(){
+  try{
+    const res = await fetch('data/microobservatory.csv');
+    if(!res.ok) throw new Error('CSV load failed');
+    const txt = await res.text();
+    microObservatoryData = parseCSV(txt);
+    renderObservations(microObservatoryData, 'microobservatory-container', true);
+  }catch(err){
+    console.error(err);
+    const container = document.getElementById('microobservatory-container');
+    if(container) container.innerHTML = '<div class="note">Error cargando data/microobservatory.csv — revisa la consola.</div>';
+  }
+}
+
 /* --- Render observations: responsive table on wide, stacked cards on narrow --- */
 function updateCollapseState(){
-  const isPhone = window.matchMedia('(max-width:680px)').matches;
+  const isCompactViewport = window.matchMedia('(max-width:880px)').matches;
   document.querySelectorAll('.collapsible').forEach(section => {
     const toggle = section.querySelector('.collapsible-toggle');
     if(!toggle) return;
     const label = toggle.querySelector('.toggle-label');
-    if(isPhone){
+    if(isCompactViewport){
       section.classList.remove('expanded');
       toggle.setAttribute('aria-expanded','false');
       if(label) label.textContent = 'Show';
@@ -194,11 +209,12 @@ function setupCollapsibleSections(){
   });
 }
 
-function renderObservations(list){
-  const container = document.getElementById('obs-container');
+function renderObservations(list, containerId = 'obs-container', aavsoOnly = false){
+  const container = document.getElementById(containerId);
+  if(!container) return;
   container.innerHTML = '';
   if(!list || !list.length){
-    container.innerHTML = '<div class="note">No observations yet — add entries to the array at the top of the file.</div>';
+    container.innerHTML = '<div class="note">No observations yet.</div>';
     return;
   }
 
@@ -210,12 +226,14 @@ function renderObservations(list){
     const table = document.createElement('table');
     table.className = 'obs';
     const thead = document.createElement('thead');
-    thead.innerHTML = '<tr><th>Date</th><th>Target</th><th>Observatory</th><th>Instrument</th><th>Filter</th><th>Notes</th><th>Databases</th></tr>';
+    const observatoryHeader = aavsoOnly ? 'Telescope' : 'Observatory';
+    const reportingHeader = aavsoOnly ? 'Database' : 'Databases';
+    thead.innerHTML = `<tr><th>Date</th><th>Target</th><th>${observatoryHeader}</th><th>Instrument</th><th>Filter</th><th>Notes</th><th>${reportingHeader}</th></tr>`;
     table.appendChild(thead);
     const tbody = document.createElement('tbody');
     for(const o of list){
       const tr = document.createElement('tr');
-      const dbLinksHtml = makeDbLinksFromCols(o.etd, o.aavso, o.exoclock, o.target);
+      const dbLinksHtml = aavsoOnly ? makeAavsoLink(o.aavso) : makeDbLinksFromCols(o.etd, o.aavso, o.exoclock, o.target);
       tr.innerHTML = `<td style="color:var(--muted);font-weight:600">${escapeHtml(o.date)}</td>
                       <td>${escapeHtml(o.target)}</td>
                       <td>${escapeHtml(o.station)}</td>
@@ -236,7 +254,7 @@ function renderObservations(list){
       const c = document.createElement('div');
       c.className = 'card';
       c.style.padding = '10px';
-      const dbLinksHtml = makeDbLinksFromCols(o.etd, o.aavso, o.exoclock, o.target);
+      const dbLinksHtml = aavsoOnly ? makeAavsoLink(o.aavso) : makeDbLinksFromCols(o.etd, o.aavso, o.exoclock, o.target);
       
       // Solo mostramos Target, Date y Links (y notas si existen)
       c.innerHTML = `
@@ -273,6 +291,11 @@ function makeDbLinksFromCols(etdLink, aavsoLink, exoclockLink, target){
   return `${make('ETD', etdLink)} · ${make('AAVSO', aavsoLink)} · ${make('ExoClock', exoclockLink)}`;
 }
 
+function makeAavsoLink(aavsoLink){
+  if(!aavsoLink || !aavsoLink.trim()) return 'AAVSO';
+  return `<a class="link" href="${escapeHtml(aavsoLink.trim())}" target="_blank" rel="noopener noreferrer">AAVSO</a>`;
+}
+
 function escapeHtml(str){
   if(!str) return '';
   return str.replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"})[m]; });
@@ -282,13 +305,10 @@ renderObservations(observationsData);
 loadLinksCSV();
 setupCollapsibleSections();
 updateCollapseState();
+window.matchMedia('(max-width:880px)').addEventListener('change', updateCollapseState);
 window.addEventListener('resize', () => {
   renderObservations(observationsData);
-});
-
-// Solo reajustar collapsibles cuando cambia la orientación del dispositivo
-window.addEventListener('orientationchange', () => {
-  updateCollapseState();
+  renderObservations(microObservatoryData, 'microobservatory-container', true);
 });
 
 /* --- Starfield canvas: subtle twinkle, respects reduced motion --- */
@@ -353,6 +373,7 @@ window.addEventListener('orientationchange', () => {
     h = canvas.height = innerHeight;
     init();
     renderObservations(observationsData);
+    renderObservations(microObservatoryData, 'microobservatory-container', true);
   }
   function prefersReducedMotion(){
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -368,3 +389,4 @@ document.querySelectorAll('.activity').forEach((el)=> el.setAttribute('tabindex'
 
 // Load CSV at startup
 loadObservationsCSV();
+loadMicroObservatoryCSV();

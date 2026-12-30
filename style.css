@@ -104,12 +104,12 @@ main{display:grid; gap:16px;}
 .toggle-arrow{display:inline-block;transition:transform .2s ease;}
 .section.collapsible.expanded .toggle-arrow{transform:rotate(180deg);}
 .collapsible-content{overflow:hidden;transition:max-height .25s ease,opacity .25s ease;}
-@media (max-width:680px){
+@media (max-width:880px){
   .collapsible .collapsible-toggle{display:inline-flex;}
   .collapsible .collapsible-content{max-height:0;opacity:0;pointer-events:none;}
   .collapsible.expanded .collapsible-content{max-height:2000px;opacity:1;pointer-events:auto;}
 }
-@media (min-width:681px){
+@media (min-width:881px){
   .collapsible .collapsible-toggle{display:none;}
   .collapsible .collapsible-content{max-height:none;opacity:1;pointer-events:auto;}
 }
